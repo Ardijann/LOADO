@@ -1,0 +1,5 @@
+{
+  "yt-dlp": { "version": "2026.12.12", "asset": "yt-dlp_win.zip" },
+  "deno": { "version": "v2.9.10" },
+  "ffmpeg": { "release": "autobuild-2026-10-31-12-59", "asset": "ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-shared-9.0.zip" }
+}
