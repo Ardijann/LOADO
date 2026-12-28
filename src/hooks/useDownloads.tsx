@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { type DownloadItem, type DownloadRequest, isActive } from "../lib/types";
 
@@ -15,6 +15,8 @@ interface DownloadsApi {
   cancel: (id: string) => Promise<void>;
   /** Takes an item off the main list; finished ones stay in the history. */
   dismiss: (id: string) => Promise<void>;
+  /** Empties the main list, except for what is running or has failed. */
+  tidy: () => void;
   /** Deletes an entry for good (history included). */
   remove: (id: string) => Promise<void>;
   clearHistory: () => Promise<void>;
@@ -48,9 +50,13 @@ function withoutId(set: ReadonlySet<string>, id: string): Set<string> {
   return next;
 }
 
+const unfinished = (list: DownloadItem[]) => list.filter((i) => isActive(i.status) || i.status === "failed").map((i) => i.id);
+
 export function DownloadsProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<DownloadItem[]>([]);
   const [sessionIds, setSessionIds] = useState<ReadonlySet<string>>(new Set());
+  const latest = useRef(items);
+  latest.current = items;
 
   useEffect(() => {
     let alive = true;
@@ -64,8 +70,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       if (!alive) return;
       setItems((prev) => list.reduceRight((acc, item) => addIfMissing(acc, item), prev));
       // Downloads that continue after a restart, and failed ones to try again.
-      const open = list.filter((i) => isActive(i.status) || i.status === "failed").map((i) => i.id);
-      if (open.length) setSessionIds((prev) => new Set([...prev, ...open]));
+      setSessionIds((prev) => new Set([...prev, ...unfinished(list)]));
     });
     return () => {
       alive = false;
@@ -115,14 +120,16 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
     [items, remove],
   );
 
+  const tidy = useCallback(() => setSessionIds(new Set(unfinished(latest.current))), []);
+
   const clearHistory = useCallback(async () => {
     await api.clearHistory();
     setItems((prev) => prev.filter((x) => x.status !== "done"));
   }, []);
 
   const value = useMemo(
-    () => ({ items, sessionIds, start, startMany, retry, cancel, dismiss, remove, clearHistory }),
-    [items, sessionIds, start, startMany, retry, cancel, dismiss, remove, clearHistory],
+    () => ({ items, sessionIds, start, startMany, retry, cancel, dismiss, tidy, remove, clearHistory }),
+    [items, sessionIds, start, startMany, retry, cancel, dismiss, tidy, remove, clearHistory],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

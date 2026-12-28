@@ -13,6 +13,10 @@ export type Moment = { at: number; picture: HTMLCanvasElement };
 type Range = "moments" | "seconds" | "all";
 type Work = { busy: true } | { saved: SavedPictures } | { error: AppError };
 
+let saving: Promise<unknown> = Promise.resolve();
+/** Resolves when no pictures are being saved (any more). */
+export const picturesSaved = () => saving;
+
 const count = (n: number) => (n === 1 ? "1 Bild" : `${n.toLocaleString("de-DE")} Bilder`);
 
 /** Saves pictures of the video in full quality. */
@@ -41,7 +45,7 @@ export function Pictures({
   const save = () => {
     const choice: PictureChoice = { moments: { moments: moments.map((m) => m.at) }, seconds: { every: 1 }, all: "all" as const }[range];
     setWork({ busy: true });
-    api.savePictures(choice, kind).then(
+    saving = api.savePictures(choice, kind).then(
       (saved) => setWork({ saved }),
       (error: AppError) => setWork({ error }),
     );

@@ -1,6 +1,8 @@
 import { AlertCircle } from "lucide-react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import { CloseConfirm } from "./components/CloseConfirm";
+import { picturesSaved } from "./components/Pictures";
 import { Sidebar, type View } from "./components/Sidebar";
 import { DownloadsProvider, useDownloads } from "./hooks/useDownloads";
 import { SettingsProvider, useSettings } from "./hooks/useSettings";
@@ -13,7 +15,9 @@ import { SettingsView } from "./views/SettingsView";
 function Shell() {
   const [view, setView] = useState<View>("download");
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const { items } = useDownloads();
+  /** Counts how often the window was closed; every time starts afresh. */
+  const [round, setRound] = useState(0);
+  const { items, tidy } = useDownloads();
   const { settings, refresh } = useSettings();
 
   useEffect(() => {
@@ -23,13 +27,20 @@ function Shell() {
       .catch(() => setInfo(null));
   }, []);
 
-  // LOADO keeps running when its window is closed; a playing preview must not.
+  // LOADO keeps running when its window is closed, but opens like new again.
   useEffect(() => {
-    const unlisten = api.onHidden(() => document.querySelectorAll("video").forEach((v) => v.pause()));
+    const unlisten = api.onHidden(async () => {
+      tidy();
+      // Pictures come from the open video, so it stays until they are saved.
+      await picturesSaved();
+      if (await getCurrentWindow().isVisible()) return;
+      setRound((n) => n + 1);
+      setView("download");
+    });
     return () => {
       void unlisten.then((fn) => fn());
     };
-  }, []);
+  }, [tidy]);
 
   // AIs can add allowed folders at any time; show the current list.
   useEffect(() => {
@@ -51,6 +62,7 @@ function Shell() {
         {/* Kept mounted so the current preview survives switching pages. */}
         <div hidden={view !== "download"}>
           <DownloadView
+            key={round}
             visible={view === "download"}
             downloadDir={settings?.effectiveDownloadDir ?? null}
             clipboardDetection={settings?.clipboardDetection ?? false}

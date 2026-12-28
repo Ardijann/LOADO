@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { ZOO, run, testInstance, ui } from "./lib.mjs";
 
 const TALK = "https://www.youtube.com/watch?v=arj7oStGLkU"; // 14 minutes, subtitles by people
+const DUBBED = "https://www.youtube.com/watch?v=c9r-m6r0rdg"; // German, dubbed in English by YouTube
 const app = testInstance("player", 9336);
 run(app, async (check) => {
   const page = await app.start();
@@ -101,4 +102,19 @@ run(app, async (check) => {
   await app.shot(page, "12-transcript");
   const kept = execFileSync("powershell", ["-NoProfile", "-Command", `(Get-ChildItem -Recurse -Directory '${app.data}' -Filter preview | Get-ChildItem -Directory).Count`], { encoding: "utf8" });
   check("only the open video is kept", kept.trim() === "1", kept.trim());
+
+  await u.open(DUBBED);
+  await button("Transkript").click();
+  await lines.first().waitFor({ timeout: 60_000 });
+  check("a German video has a German transcript", (await page.getByText(/^Deutsch.*automatisch erkannt/).count()) === 1, (await lines.allInnerTexts()).slice(0, 4).join(" "));
+  await app.shot(page, "13-german");
+
+  // Closing the window while pictures are being saved
+  await u.open(ZOO);
+  await video.waitFor({ timeout: 60_000 });
+  await page.getByRole("radio", { name: "Eins pro Sekunde" }).click();
+  await button("19 Bilder speichern").click();
+  app.closeWindow();
+  await page.getByText("Noch kein Video offen.").waitFor({ timeout: 60_000 });
+  check("closing the window lets pictures finish", folder().length === 3 && readdirSync(join(app.dir, "LOADO Frames", folder()[2])).length === 19, folder().join());
 });

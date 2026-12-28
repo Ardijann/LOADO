@@ -1,7 +1,10 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { MediaLink } from "../lib/types";
+
+/** Outlives the page, which starts afresh when the window is closed. */
+const seen = new Set<string>();
 
 /**
  * Offers a supported link found in the clipboard. Checks on start and every
@@ -11,7 +14,6 @@ import type { MediaLink } from "../lib/types";
  */
 export function useClipboardLink(enabled: boolean) {
   const [link, setLink] = useState<MediaLink | null>(null);
-  const seen = useRef(new Set<string>());
 
   const check = useCallback(async () => {
     if (!enabled) {
@@ -20,7 +22,7 @@ export function useClipboardLink(enabled: boolean) {
     }
     try {
       const found = await api.clipboardLink();
-      setLink(found && !seen.current.has(found.url) ? found : null);
+      setLink(found && !seen.has(found.url) ? found : null);
     } catch {
       setLink(null);
     }
@@ -38,14 +40,14 @@ export function useClipboardLink(enabled: boolean) {
 
   /** Marks a link as handled so it is not suggested again. */
   const markSeen = useCallback((url: string) => {
-    seen.current.add(url.trim());
+    seen.add(url.trim());
     setLink((current) => (current && current.url === url.trim() ? null : current));
   }, []);
 
   /** Hides the current suggestion; it only comes back if a new link is copied. */
   const dismiss = useCallback(() => {
     setLink((current) => {
-      if (current) seen.current.add(current.url);
+      if (current) seen.add(current.url);
       return null;
     });
   }, []);

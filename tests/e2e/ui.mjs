@@ -25,12 +25,6 @@ run(app, async (check) => {
   check("player ready", true);
   await app.shot(page, "02-youtube");
 
-  // Closing hides the window and pauses the preview; LOADO keeps running.
-  await page.getByRole("button", { name: /Abspielen/ }).click();
-  app.closeWindow();
-  await page.waitForFunction(() => document.querySelector("video").paused, null, { timeout: 5000 });
-  check("closing the window pauses the video and keeps LOADO running", app.app().exitCode === null);
-
   await u.open(TIKTOK);
   check("TikTok preview", (await page.locator("article h2").textContent()).includes("Scramble"));
   await u.open("https://soundcloud.com/ethmusic/lostin-powers-she-so-heavy");
@@ -66,6 +60,15 @@ run(app, async (check) => {
   await app.shot(page, "05-links");
   await u.open(ZOO);
   check("known video is pointed out", (await page.getByText("schon heruntergeladen").count()) === 1);
+
+  // Closing hides the window; LOADO keeps running and starts afresh.
+  await page.getByRole("button", { name: /Abspielen/ }).click({ timeout: 60_000 });
+  await u.nav("Einstellungen");
+  app.closeWindow();
+  await page.getByText("Noch kein Video offen.").waitFor({ timeout: 5000 });
+  check("closing the window keeps LOADO running", app.app().exitCode === null);
+  check("closing puts the video away", (await page.locator("video, article").count()) === 0 && (await u.input.inputValue()) === "");
+  check("closing leaves only the failed download in the list", (await u.rows().count()) === 1 && (await u.rows().innerText()).includes("geschützt"), await u.rows().allInnerTexts());
 
   // History
   await u.nav("Verlauf");

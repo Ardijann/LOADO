@@ -41,16 +41,36 @@ impl Track {
     }
 
     fn speaks(&self, language: &str) -> bool {
-        let short = |s: &str| s.split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase();
         short(&self.name) == short(language)
     }
 }
 
-/// Points for a track; the best one is shown. A person's work beats speech
-/// recognition, and the video's own language beats a translation. `None`:
+/// "de" for "de-DE", and for TikTok's "deu-DE".
+fn short(language: &str) -> String {
+    let code = language.split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase();
+    match code.as_str() {
+        "deu" | "ger" => "de".into(),
+        "eng" => "en".into(),
+        _ => code,
+    }
+}
+
+/// The language of the video itself. YouTube marks the sound it was uploaded
+/// with; the other sound tracks are dubbed.
+fn spoken(info: &Value) -> Option<&str> {
+    const ORIGINAL: i64 = 10;
+    let formats = info["formats"].as_array().into_iter().flatten();
+    let marked = formats.filter(|f| f["language_preference"].as_i64() >= Some(ORIGINAL)).find_map(|f| f["language"].as_str());
+    marked.or(info["language"].as_str())
+}
+
+/// Points for a track; the best one is shown. The video's own language beats
+/// every translation, and a person's work beats speech recognition. `None`:
 /// useless, like a live chat or a machine translation nobody asked for.
 fn points(track: &Track, spoken: Option<&str>) -> Option<u32> {
-    let original = track.name.ends_with("-orig") || spoken.is_some_and(|s| track.speaks(s));
+    // A dubbed video has an "-orig" track for every language it is dubbed in.
+    let marked = track.name.ends_with("-orig");
+    let original = spoken.map_or(marked, |s| track.speaks(s));
     let known = if track.speaks("de") {
         2
     } else if track.speaks("en") {
@@ -62,7 +82,7 @@ fn points(track: &Track, spoken: Option<&str>) -> Option<u32> {
         _ if track.name == "live_chat" => None,
         (false, true) => Some(100),
         (false, false) if known > 0 => Some(80 + known),
-        (true, true) => Some(60 + u32::from(track.name.ends_with("-orig"))),
+        (true, true) => Some(90 + u32::from(marked)),
         (false, false) => Some(40),
         // Without a known language, English is most likely what is spoken.
         (true, false) if known > 0 && spoken.is_none() => Some(20 - known),
@@ -71,7 +91,7 @@ fn points(track: &Track, spoken: Option<&str>) -> Option<u32> {
 }
 
 fn choose(info: &Value) -> Option<Track> {
-    let spoken = info["language"].as_str();
+    let spoken = spoken(info);
     let tracks = |field: &str, automatic: bool| {
         let named = info[field].as_object().into_iter().flat_map(Map::iter);
         named.filter(|(_, files)| files.as_array().is_some_and(|f| !f.is_empty())).map(|(name, _)| Track { name: name.clone(), automatic }).collect::<Vec<_>>()
@@ -249,6 +269,20 @@ mod tests {
     }
 
     #[test]
+    fn german_videos_get_german_words() {
+        let f = json!([{ "ext": "vtt" }]);
+        let pick = |n: &str, a: bool| Some((n.to_string(), a));
+        // Dubbed in English by YouTube: both languages are called original.
+        let auto = json!({ "ab": f, "en-orig": f, "en": f, "de-orig": f, "de": f });
+        assert_eq!(chosen(json!({ "language": "de-DE", "automatic_captions": auto })), pick("de-orig", true));
+        let formats = json!([{ "language": "en-US", "language_preference": 5 }, { "language": "de-DE", "language_preference": 10 }]);
+        assert_eq!(chosen(json!({ "language": "en-US", "formats": formats, "automatic_captions": auto })), pick("de-orig", true));
+        // Translated by a person, but only into English.
+        assert_eq!(chosen(json!({ "language": "de", "subtitles": { "en": f }, "automatic_captions": auto })), pick("de-orig", true));
+        assert_eq!(chosen(json!({ "subtitles": { "eng-US": f, "deu-DE": f } })), pick("deu-DE", false), "TikTok's names");
+    }
+
+    #[test]
     fn reads_youtube_captions() {
         let text = json!({ "events": [
             { "tStartMs": 0, "dDurationMs": 9000 },
@@ -275,5 +309,14 @@ mod tests {
         let found = read(&Tools::for_tests(), &InfoCache::default(), "https://www.youtube.com/watch?v=arj7oStGLkU").await.unwrap().expect("captions");
         assert_eq!((found.language.as_str(), found.automatic), ("en", false));
         assert!(found.lines.len() > 100 && found.lines.is_sorted_by(|a, b| a.at <= b.at), "{}", found.lines.len());
+    }
+
+    /// A German video that YouTube has dubbed in English.
+    #[tokio::test]
+    #[ignore = "network"]
+    async fn live_captions_dubbed() {
+        let found = read(&Tools::for_tests(), &InfoCache::default(), "https://www.youtube.com/watch?v=c9r-m6r0rdg").await.unwrap().expect("captions");
+        let words = found.lines.iter().flat_map(|l| l.text.split(' ')).filter(|w| ["und", "ich", "nicht", "das"].contains(&w.to_lowercase().as_str())).count();
+        assert!(found.language.starts_with("de") && words > 20, "{} {words}", found.language);
     }
 }

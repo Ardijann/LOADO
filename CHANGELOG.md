@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2.1.1
+
+- Wer das Fenster schließt und LOADO neben der Uhr weiterlaufen lässt, findet beim nächsten Öffnen eine leere Seite statt des letzten Videos. Laufende und fehlgeschlagene Downloads bleiben sichtbar, fertige stehen im Verlauf.
+- Das Transkript zeigt die Sprache, die im Video gesprochen wird. Bisher erschien bei deutschen Videos mit englischer Synchronspur oder englischen Untertiteln der englische Text.
+
 ## 2.1.0
 
 - **Schneller:** Die Download-Engine startet in einem Drittel der Zeit. Das spart bei jedem Link und jedem Download rund eine Sekunde.
