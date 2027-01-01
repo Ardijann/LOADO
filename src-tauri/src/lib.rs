@@ -13,6 +13,7 @@ mod infocache;
 mod ipc;
 mod mcp;
 mod media;
+mod new_version;
 mod paths;
 mod platform;
 mod preset;
@@ -104,6 +105,7 @@ pub fn run() {
             app.manage(infocache::InfoCache::default());
             app.manage(folders::FolderQuestions::default());
             app.manage(background::Finished::default());
+            app.manage(new_version::NewVersion::default());
             app.manage(Downloads::load(paths::data_dir(handle)?.join("downloads.json")));
             preview::prepare(handle)?;
             app.manage(preview::Previews::default());
@@ -118,6 +120,7 @@ pub fn run() {
                 background::show_main(handle);
             }
             tauri::async_runtime::spawn(updater::background_loop(tools));
+            tauri::async_runtime::spawn(new_version::background_loop(handle.clone()));
             tauri::async_runtime::spawn(background::quit_when_unused(handle.clone()));
             #[cfg(windows)]
             tauri::async_runtime::spawn(ipc::server::serve(handle.clone()));
@@ -179,6 +182,9 @@ pub fn run() {
             commands::disconnect_client,
             commands::copy_ai_text,
             commands::update_ytdlp,
+            commands::new_version,
+            commands::check_new_version,
+            commands::install_new_version,
             commands::quit_app,
         ])
         .build(tauri::generate_context!())

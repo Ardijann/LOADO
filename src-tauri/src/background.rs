@@ -57,16 +57,19 @@ fn recover_from_crashes(window: &WebviewWindow) {
                 unsafe { args.ProcessFailedKind(&mut kind)? };
             }
             eprintln!("[loado] web view process failed: {kind:?}");
+            // Also right after the page crashed: nothing is left to reload.
+            if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+                replace_window(this.clone());
+                return Ok(());
+            }
             // Crashing again right away: reloading wouldn't help.
             if last.lock().unwrap().replace(Instant::now()).is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
                 return Ok(());
             }
-            if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
-                if let Some(view) = view {
-                    unsafe { view.Reload()? };
-                }
-            } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
-                replace_window(this.clone());
+            if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+                && let Some(view) = view
+            {
+                unsafe { view.Reload()? };
             }
             Ok(())
         }));

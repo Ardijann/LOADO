@@ -80,11 +80,16 @@ export const api = {
   /** Copies the MCP entry or a note for an AI's instructions. */
   copyAiText: (text: "config" | "instructions") => call<void>("copy_ai_text", { text }),
   updateYtDlp: () => call<UpdateResult>("update_ytdlp"),
+  /** A newer version of LOADO that was found already, looked for now, or installed. */
+  newVersion: () => call<string | null>("new_version"),
+  checkNewVersion: () => call<string | null>("check_new_version"),
+  installNewVersion: () => call<void>("install_new_version"),
   quitApp: () => call<void>("quit_app"),
 
   onDownloadUpdate: (cb: (item: DownloadItem) => void): Promise<UnlistenFn> =>
     listen<DownloadItem>("download:update", (e) => cb(e.payload)),
   onPreviewProgress: (cb: (progress: PreviewProgress) => void) => listen<PreviewProgress>("preview:progress", ({ payload }) => cb(payload)),
+  onNewVersion: (cb: (version: string | null) => void) => listen<string | null>("app:new-version", ({ payload }) => cb(payload)),
   /** The window was closed, but LOADO keeps running. */
   onHidden: (cb: () => void): Promise<UnlistenFn> => listen("app:hidden", cb),
   onConfirmClose: (cb: (activeCount: number) => void): Promise<UnlistenFn> =>

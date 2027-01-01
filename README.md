@@ -20,6 +20,7 @@ download media without writing their own scripts.*
 - **Kümmert sich selbst:** Unterbrochene Downloads gehen beim nächsten Start weiter. Schlägt etwas fehl, holt LOADO frische
   Links oder eine neuere Download-Engine und versucht es noch einmal.
 - **Läuft neben der Uhr weiter** und meldet sich, wenn alles fertig ist.
+- **Aktualisiert sich auf Knopfdruck**, sobald es hier eine neue Version gibt.
 
 Nicht möglich sind private, altersbeschränkte oder kopiergeschützte Videos und alles, was eine Anmeldung verlangt.
 
@@ -30,6 +31,9 @@ Was in welcher Version dazukam, steht in der [Änderungsliste](CHANGELOG.md).
 Unter [Releases](../../releases/latest) die Datei `LOADO_…_x64-setup.exe` laden und öffnen. Administratorrechte sind nicht
 nötig. LOADO ist nicht signiert; Windows zeigt deshalb beim ersten Start einen Hinweis („Weitere Informationen“ →
 „Trotzdem ausführen“).
+
+Ab 2.2 bietet LOADO neue Versionen selbst an (es fragt dafür zweimal am Tag bei GitHub nach). Verbundene KI-Programme nach
+einem Update einmal neu starten, damit sie LOADO wieder erreichen.
 
 ## Für KIs
 
@@ -97,6 +101,7 @@ src-tauri/src/          Kern
   infocache.rs          Video-Infos nur einmal abfragen
   downloads.rs          Warteschlange, Fortschritt, Wiederholen, Fortsetzen
   ytdlp.rs, updater.rs  Starten und Aktualisieren von yt-dlp
+  new_version.rs        neue Versionen von LOADO selbst
   media.rs, preset.rs   Vorschau-Daten, Qualitätsstufen
   clip.rs               exakte Ausschnitte
   search.rs             YouTube-Suche
@@ -140,10 +145,12 @@ node tests/e2e/downloads.mjs
 node tests/e2e/resume.mjs
 node tests/e2e/ai.mjs
 node tests/e2e/cli.mjs
+node tests/e2e/update.mjs
 ```
 
 `pnpm tauri build` erzeugt den Installer unter `src-tauri/target/release/bundle/nsis/`. Ein Tag wie `v2.1.0` lässt GitHub
-Actions einen Release-Entwurf damit anlegen.
+Actions einen Release-Entwurf damit anlegen. Sobald er veröffentlicht ist, bietet jedes LOADO ihn an; die Dateinamen und
+`SHA256SUMS.txt` müssen deshalb bleiben, wie sie sind.
 
 Einstellungen liegen in `%APPDATA%\app.loado.desktop`, Verlauf und neuere yt-dlp-Versionen in
 `%LOCALAPPDATA%\app.loado.desktop`.

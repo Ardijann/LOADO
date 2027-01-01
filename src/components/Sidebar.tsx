@@ -1,4 +1,6 @@
-import { ArrowDownToLine, History, Settings, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, History, Loader2, Settings, type LucideIcon } from "lucide-react";
+import type { NewVersion } from "../hooks/useNewVersion";
+import { Button } from "./ui";
 
 export type View = "download" | "history" | "settings";
 
@@ -21,11 +23,13 @@ export function Sidebar({
   onChange,
   activeDownloads,
   version,
+  update,
 }: {
   view: View;
   onChange: (v: View) => void;
   activeDownloads: number;
   version: string | null;
+  update: NewVersion;
 }) {
   return (
     <aside className="flex w-[216px] shrink-0 flex-col border-r border-border bg-sidebar px-3 pt-5 pb-4">
@@ -64,7 +68,34 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="mt-auto px-2.5 text-[11px] text-faint">{version ? `Version ${version}` : null}</div>
+      <div className="mt-auto">
+        {update.version && <UpdateCard update={update} activeDownloads={activeDownloads} />}
+        <div className="px-2.5 text-[11px] text-faint">{version ? `Version ${version}` : null}</div>
+      </div>
     </aside>
+  );
+}
+
+function UpdateCard({ update, activeDownloads }: { update: NewVersion; activeDownloads: number }) {
+  const waiting = activeDownloads > 0 && !update.installing;
+  return (
+    <section aria-label="Neue Version" className="animate-rise mb-3 flex flex-col gap-2.5 rounded-xl border border-border bg-surface p-3">
+      <div>
+        <p className="text-[13px] font-semibold">LOADO {update.version} ist da</p>
+        <p role="status" className={`mt-0.5 text-xs ${update.error ? "text-danger" : "text-muted"}`}>
+          {update.installing ? "Startet gleich neu." : waiting ? "Geht, sobald die Downloads fertig sind." : (update.error ?? "Dauert nur kurz.")}
+        </p>
+      </div>
+      <InstallButton update={update} disabled={waiting} />
+    </section>
+  );
+}
+
+export function InstallButton({ update, disabled }: { update: NewVersion; disabled: boolean }) {
+  return (
+    <Button variant="primary" disabled={disabled || update.installing} onClick={() => void update.install()}>
+      {update.installing && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+      {update.installing ? "Wird geladen …" : "Installieren"}
+    </Button>
   );
 }

@@ -1,10 +1,13 @@
 import { Check, FolderOpen, Loader2, Monitor, Moon, RefreshCw, Sun, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { InstallButton } from "../components/Sidebar";
 import { Button, IconButton, Segmented, Toggle } from "../components/ui";
+import { useDownloads } from "../hooks/useDownloads";
+import type { NewVersion } from "../hooks/useNewVersion";
 import { useSettings } from "../hooks/useSettings";
 import { api } from "../lib/api";
 import { describeError } from "../lib/errors";
-import type { AiClient, AppError, AppInfo, FileNamePattern, Theme } from "../lib/types";
+import { type AiClient, type AppError, type AppInfo, type FileNamePattern, isActive, type Theme } from "../lib/types";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -33,34 +36,24 @@ const FILE_NAMES: { value: FileNamePattern; label: string; example: string }[] =
   { value: "channelTitle", label: "Kanal - Titel", example: "Kanalname - Mein Video.mp4" },
 ];
 
-function YtDlpRow({ info, onUpdated }: { info: AppInfo | null; onUpdated: (v: string | null) => void }) {
+/** A part of LOADO, and a button that looks for a newer version of it. */
+function VersionRow({ label, hint, check }: { label: string; hint: string; check: () => Promise<string> }) {
   const [state, setState] = useState<{ kind: "idle" | "checking" } | { kind: "result"; text: string; error?: boolean }>({
     kind: "idle",
   });
 
-  const check = async () => {
+  const start = async () => {
     setState({ kind: "checking" });
     try {
-      const r = await api.updateYtDlp();
-      onUpdated(r.version);
-      setState({ kind: "result", text: r.updated ? `Aktualisiert auf ${r.version}.` : "Ist auf dem neuesten Stand." });
+      setState({ kind: "result", text: await check() });
     } catch (e) {
       setState({ kind: "result", text: describeError(e as AppError).title, error: true });
     }
   };
 
   return (
-    <Row
-      label={`Download-Engine (yt-dlp ${info?.ytDlp ?? "…"})`}
-      hint={
-        state.kind === "result" ? (
-          <span className={state.error ? "text-danger" : ""}>{state.text}</span>
-        ) : (
-          "Wird täglich automatisch aktualisiert, damit Downloads weiter funktionieren, wenn Plattformen sich ändern."
-        )
-      }
-    >
-      <Button onClick={() => void check()} disabled={state.kind === "checking"}>
+    <Row label={label} hint={state.kind === "result" ? <span className={state.error ? "text-danger" : ""}>{state.text}</span> : hint}>
+      <Button label={`${label}: jetzt prüfen`} onClick={() => void start()} disabled={state.kind === "checking"}>
         {state.kind === "checking" ? (
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
         ) : (
@@ -210,7 +203,10 @@ function AiSection() {
   );
 }
 
-export function SettingsView({ info, onInfo }: { info: AppInfo | null; onInfo: (i: AppInfo) => void }) {
+const UP_TO_DATE = "Ist auf dem neuesten Stand.";
+
+export function SettingsView({ info, onInfo, newVersion }: { info: AppInfo | null; onInfo: (i: AppInfo) => void; newVersion: NewVersion }) {
+  const busy = useDownloads().items.some((i) => isActive(i.status));
   const { settings, update, pickDownloadDir, resetDownloadDir } = useSettings();
 
   // Refresh versions when the page opens (yt-dlp may have updated in the background).
@@ -310,10 +306,29 @@ export function SettingsView({ info, onInfo }: { info: AppInfo | null; onInfo: (
       <AiSection />
 
       <Section title="Über">
-        <YtDlpRow info={info} onUpdated={(v) => info && onInfo({ ...info, ytDlp: v ?? info.ytDlp })} />
-        <Row label={`LOADO ${info?.version ?? ""}`} hint="Läuft komplett auf deinem Computer – ohne Konto, ohne Server.">
-          <span />
-        </Row>
+        <VersionRow
+          label={`Download-Engine (yt-dlp ${info?.ytDlp ?? "…"})`}
+          hint="Wird täglich automatisch aktualisiert, damit Downloads weiter funktionieren, wenn Plattformen sich ändern."
+          check={async () => {
+            const { version, updated } = await api.updateYtDlp();
+            if (info) onInfo({ ...info, ytDlp: version ?? info.ytDlp });
+            return updated ? `Aktualisiert auf ${version}.` : UP_TO_DATE;
+          }}
+        />
+        {newVersion.version ? (
+          <Row
+            label={`LOADO ${newVersion.version} ist da`}
+            hint={newVersion.error ?? (busy ? "Geht, sobald die Downloads fertig sind." : `Du hast ${info?.version ?? "eine ältere Version"}. LOADO startet dabei einmal neu.`)}
+          >
+            <InstallButton update={newVersion} disabled={busy} />
+          </Row>
+        ) : (
+          <VersionRow
+            label={`LOADO ${info?.version ?? ""}`}
+            hint="Läuft komplett auf deinem Computer – ohne Konto, ohne Server. Neue Versionen werden dir angeboten."
+            check={async () => ((await api.checkNewVersion()) ? "" : UP_TO_DATE)}
+          />
+        )}
       </Section>
     </div>
   );

@@ -18,6 +18,7 @@ use crate::downloads::{self, DownloadItem, DownloadRequest, Downloads, Origin};
 use crate::error::AppError;
 use crate::infocache::InfoCache;
 use crate::media::Media;
+use crate::new_version::{self, NewVersion};
 use crate::platform::{self, MediaLink};
 use crate::preset::Preset;
 use crate::preview::{self, Choice, PictureKind, Preview, Previews, Saved};
@@ -380,6 +381,24 @@ pub async fn app_info(app: AppHandle, tools: State<'_, Tools>) -> Result<AppInfo
 #[tauri::command]
 pub async fn update_ytdlp(tools: State<'_, Tools>) -> Result<updater::UpdateResult, AppError> {
     updater::update_now(&tools).await
+}
+
+/// A newer LOADO that was found already.
+#[tauri::command]
+pub fn new_version(state: State<'_, NewVersion>) -> Option<String> {
+    state.found()
+}
+
+/// Looks for a newer LOADO right now.
+#[tauri::command]
+pub async fn check_new_version(app: AppHandle) -> Result<Option<String>, AppError> {
+    new_version::check(&app).await
+}
+
+/// Installs it. LOADO ends and comes back as the new version.
+#[tauri::command]
+pub async fn install_new_version(app: AppHandle) -> Result<(), AppError> {
+    new_version::install(&app).await
 }
 
 /// Quits even though downloads are running (after the user confirmed). They

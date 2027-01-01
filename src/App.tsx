@@ -5,6 +5,7 @@ import { CloseConfirm } from "./components/CloseConfirm";
 import { picturesSaved } from "./components/Pictures";
 import { Sidebar, type View } from "./components/Sidebar";
 import { DownloadsProvider, useDownloads } from "./hooks/useDownloads";
+import { useNewVersion } from "./hooks/useNewVersion";
 import { SettingsProvider, useSettings } from "./hooks/useSettings";
 import { api } from "./lib/api";
 import { type AppInfo, isActive } from "./lib/types";
@@ -19,6 +20,7 @@ function Shell() {
   const [round, setRound] = useState(0);
   const { items, tidy } = useDownloads();
   const { settings, refresh } = useSettings();
+  const update = useNewVersion();
 
   useEffect(() => {
     api
@@ -51,7 +53,7 @@ function Shell() {
 
   return (
     <div className="flex h-full">
-      <Sidebar view={view} onChange={setView} activeDownloads={active} version={info?.version ?? null} />
+      <Sidebar view={view} onChange={setView} activeDownloads={active} version={info?.version ?? null} update={update} />
       <main className="min-w-0 flex-1 overflow-y-auto">
         {info && !info.toolsOk && (
           <div role="alert" className="flex items-center gap-2.5 bg-danger-soft px-10 py-3 text-sm text-danger">
@@ -69,7 +71,7 @@ function Shell() {
           />
         </div>
         {view === "history" && <HistoryView />}
-        {view === "settings" && <SettingsView info={info} onInfo={setInfo} />}
+        {view === "settings" && <SettingsView info={info} onInfo={setInfo} newVersion={update} />}
       </main>
       <CloseConfirm />
     </div>

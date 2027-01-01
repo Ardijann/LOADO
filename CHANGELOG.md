@@ -1,5 +1,10 @@
 # Änderungen
 
+## 2.2.0
+
+- LOADO meldet neue Versionen und installiert sie auf Knopfdruck, nie während ein Download läuft. Verlauf und Einstellungen bleiben erhalten.
+- Nach einem doppelten Absturz der Windows-Webansicht blieb das Fenster weg. Behoben.
+
 ## 2.1.1
 
 - Wer das Fenster schließt und LOADO neben der Uhr weiterlaufen lässt, findet beim nächsten Öffnen eine leere Seite statt des letzten Videos. Laufende und fehlgeschlagene Downloads bleiben sichtbar, fertige stehen im Verlauf.

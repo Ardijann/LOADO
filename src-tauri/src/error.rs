@@ -24,6 +24,9 @@ pub enum AppError {
     FileMissing,
     #[error("Download wurde unterbrochen")]
     Interrupted,
+    /// LOADO can't be updated right now.
+    #[error("Es laufen noch Downloads")]
+    DownloadsRunning,
     #[error("KI-Zugriff ist in LOADO ausgeschaltet")]
     AiDisabled,
     #[error("Unbekanntes Format: {0}")]
@@ -196,6 +199,7 @@ impl AppError {
             Self::FileMissing => "file_missing",
             Self::Interrupted => "interrupted",
             Self::AiDisabled => "ai_disabled",
+            Self::DownloadsRunning => "downloads_running",
             Self::UnknownFormat(_) => "unknown_format",
             Self::InvalidQuery => "invalid_query",
             Self::ClientNotInstalled => "client_not_installed",

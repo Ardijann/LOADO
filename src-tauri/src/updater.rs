@@ -22,6 +22,7 @@ use crate::ytdlp;
 
 const RELEASES: &str = "https://github.com/yt-dlp/yt-dlp/releases";
 const ARCHIVE: &str = "yt-dlp_win.zip";
+const SUMS: &str = "SHA2-256SUMS";
 const CHECK_INTERVAL_MS: u64 = 24 * 60 * 60 * 1000;
 /// How often a running LOADO looks whether the daily check is due.
 const LOOP_INTERVAL: Duration = Duration::from_secs(30 * 60);
@@ -112,16 +113,32 @@ async fn windows_tool(name: &str, args: &[&str], limit: Duration) -> Result<Vec<
 }
 
 async fn curl(args: &[&str], limit: u64) -> Result<Vec<u8>, AppError> {
-    let mut all = vec!["--fail", "--silent", "--show-error", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "20", "--retry", "2"];
+    // Tests bring their own server.
+    let only = if cfg!(debug_assertions) { "=https,http" } else { "=https" };
+    let mut all = vec!["--fail", "--silent", "--show-error", "--proto", only, "--proto-redir", only, "--connect-timeout", "20", "--retry", "2"];
     all.extend(args);
     windows_tool("curl", &all, Duration::from_secs(limit)).await
 }
 
 /// GitHub forwards "latest" to the page of the newest version.
-async fn latest() -> Result<Version, AppError> {
-    let page = curl(&["--head", "--output", "NUL", "--write-out", "%{redirect_url}", &format!("{RELEASES}/latest")], 60).await?;
+pub async fn latest_tag(releases: &str) -> Result<String, AppError> {
+    let page = curl(&["--head", "--output", "NUL", "--write-out", "%{redirect_url}", &format!("{releases}/latest")], 60).await?;
     let page = String::from_utf8_lossy(&page);
-    page.trim().rsplit_once("/tag/").and_then(|(_, tag)| Version::parse(tag)).ok_or_else(|| AppError::Internal(format!("yt-dlp: neueste Version unbekannt ({page})")))
+    page.trim().rsplit_once("/tag/").map(|(_, tag)| tag.to_string()).ok_or_else(|| AppError::Internal(format!("Neueste Version unbekannt ({page})")))
+}
+
+async fn latest() -> Result<Version, AppError> {
+    let tag = latest_tag(RELEASES).await?;
+    Version::parse(&tag).ok_or_else(|| AppError::Internal(format!("yt-dlp: neueste Version unbekannt ({tag})")))
+}
+
+/// Downloads a file of a release and compares it with the release's list of
+/// checksums.
+pub async fn fetch_checked(release: &str, name: &str, sums: &str, to: &Path) -> Result<(), AppError> {
+    let (file, url, sums) = (to.to_string_lossy(), format!("{release}/{name}"), format!("{release}/{sums}"));
+    let (get_sums, get_file) = (["--location", &sums], ["--location", "--output", &file, &url]);
+    let (sums, _) = tokio::try_join!(curl(&get_sums, 60), curl(&get_file, 1800))?;
+    verify(&tokio::fs::read(to).await?, name, &String::from_utf8_lossy(&sums))
 }
 
 /// Downloads a version, checks it and only then switches to it.
@@ -130,13 +147,9 @@ async fn install(tools: &Tools, version: &Version) -> Result<(), AppError> {
     let _ = tokio::fs::remove_dir_all(&new).await;
     tokio::fs::create_dir_all(&new).await?;
     let result = async {
-        let base = format!("{RELEASES}/download/{version}");
-        let (archive, sums) = (new.join(ARCHIVE), format!("{base}/SHA2-256SUMS"));
+        let archive = new.join(ARCHIVE);
+        fetch_checked(&format!("{RELEASES}/download/{version}"), ARCHIVE, SUMS, &archive).await?;
         let (file, folder) = (archive.to_string_lossy(), new.to_string_lossy());
-        let package = format!("{base}/{ARCHIVE}");
-        let (get_sums, get_archive) = (["--location", &sums], ["--location", "--output", &file, &package]);
-        let (sums, _) = tokio::try_join!(curl(&get_sums, 60), curl(&get_archive, 600))?;
-        verify(&tokio::fs::read(&archive).await?, &String::from_utf8_lossy(&sums))?;
         windows_tool("tar", &["-xf", &file, "-C", &folder], Duration::from_secs(120)).await?;
         tokio::fs::remove_file(&archive).await?;
         match ytdlp::version_of(&new.join(tools::exe("yt-dlp"))).await {
@@ -149,10 +162,12 @@ async fn install(tools: &Tools, version: &Version) -> Result<(), AppError> {
     result
 }
 
-fn verify(archive: &[u8], sums: &str) -> Result<(), AppError> {
-    let expected = sums.lines().filter_map(|l| l.split_once(char::is_whitespace)).find(|(_, name)| name.trim() == ARCHIVE).map(|(sum, _)| sum.to_ascii_lowercase());
-    let actual: String = Sha256::digest(archive).iter().map(|b| format!("{b:02x}")).collect();
-    if expected.as_deref() == Some(actual.as_str()) { Ok(()) } else { Err(AppError::Internal("yt-dlp: Die Prüfsumme stimmt nicht".into())) }
+/// Every line of `sums` is a checksum and a name, which may be marked with "*".
+fn verify(file: &[u8], name: &str, sums: &str) -> Result<(), AppError> {
+    let rows = sums.lines().filter_map(|l| l.split_once(char::is_whitespace));
+    let expected = rows.map(|(sum, of)| (sum, of.trim().trim_start_matches('*'))).find(|(_, of)| *of == name).map(|(sum, _)| sum.to_ascii_lowercase());
+    let actual: String = Sha256::digest(file).iter().map(|b| format!("{b:02x}")).collect();
+    if expected.as_deref() == Some(actual.as_str()) { Ok(()) } else { Err(AppError::Internal(format!("{name}: Die Prüfsumme stimmt nicht"))) }
 }
 
 #[cfg(test)]
@@ -162,10 +177,11 @@ mod tests {
     #[test]
     fn only_the_right_checksum_counts() {
         let sum = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"; // "abc"
-        assert!(verify(b"abc", &format!("00  yt-dlp.exe\n{sum}  {ARCHIVE}\n")).is_ok());
-        assert!(verify(b"abd", &format!("{sum}  {ARCHIVE}")).is_err());
-        assert!(verify(b"abc", &format!("{sum}  yt-dlp_win_x86.zip")).is_err());
-        assert!(verify(b"abc", "").is_err());
+        assert!(verify(b"abc", ARCHIVE, &format!("00  yt-dlp.exe\n{sum}  {ARCHIVE}\n")).is_ok());
+        assert!(verify(b"abc", "a.exe", &format!("{sum} *a.exe\n")).is_ok());
+        assert!(verify(b"abd", ARCHIVE, &format!("{sum}  {ARCHIVE}")).is_err());
+        assert!(verify(b"abc", ARCHIVE, &format!("{sum}  yt-dlp_win_x86.zip")).is_err());
+        assert!(verify(b"abc", ARCHIVE, "").is_err());
     }
 
     #[tokio::test]
